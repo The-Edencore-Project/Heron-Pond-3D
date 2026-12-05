@@ -19,9 +19,8 @@ let lastTouchTime = 0;
 
 // --- Three.js Setup ---
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x0a3d62, 0.03); // Deep water fog
+scene.fog = new THREE.FogExp2(0x0a3d62, 0.03);
 
-// Side-on isometric-ish camera looking down into the pond
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.set(0, 10, 20);
 camera.lookAt(0, 0, 0);
@@ -37,15 +36,14 @@ const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
 dirLight.position.set(0, 20, 10);
 scene.add(dirLight);
 
-// --- Environment: The 3D Water Volume ---
-// Large dark blue plane at the back
+// --- Environment ---
 const bgGeometry = new THREE.PlaneGeometry(200, 200);
 const bgMaterial = new THREE.MeshBasicMaterial({ color: 0x073b4c });
 const bgMesh = new THREE.Mesh(bgGeometry, bgMaterial);
 bgMesh.position.z = -30;
 scene.add(bgMesh);
 
-// --- The 3D Fish (Custom Geometry) ---
+// --- The 3D Fish ---
 const fishGroup = new THREE.Group();
 const bodyGeo = new THREE.SphereGeometry(1, 16, 16);
 bodyGeo.scale(1, 0.6, 0.8);
@@ -78,21 +76,28 @@ const fish = {
     targetX: 0, targetY: -5
 };
 
-// --- The 3D Heron (Custom Beak) ---
+// --- The 3D Heron (Fixed & Slowed Down) ---
 const heronGroup = new THREE.Group();
-// The beak (a sharp cone)
+
+// THE FIX: Beak now points DOWN
 const beakGeo = new THREE.ConeGeometry(0.8, 4, 8);
-beakGeo.rotateX(Math.PI); // Point down
+// The default cone points UP (+Y). We don't need to rotate it if we
+// want it to point UP, but a heron strikes DOWN.
+// Actually, let's make the beak point towards +Y (up) so the head is at the bottom.
+// Wait, the head sphere is below the beak in the code. 
+// To make it look like a bird diving, the beak should be at the bottom.
+// So we rotate the cone 180 degrees.
+beakGeo.rotateZ(Math.PI); 
 const beakMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, roughness: 0.2 });
 const beakMesh = new THREE.Mesh(beakGeo, beakMat);
-beakMesh.position.y = -1;
+beakMesh.position.y = 2; // Beak is at the top of the group
 heronGroup.add(beakMesh);
 
-// The head (a sphere behind the beak)
+// The head (a sphere below the beak)
 const headGeo = new THREE.SphereGeometry(1.2, 16, 16);
 const headMat = new THREE.MeshStandardMaterial({ color: 0xf8f9fa });
 const headMesh = new THREE.Mesh(headGeo, headMat);
-headMesh.position.y = 1.5;
+headMesh.position.y = -0.5;
 heronGroup.add(headMesh);
 
 heronGroup.position.set(0, 20, 0);
@@ -114,18 +119,9 @@ const lilyMat = new THREE.MeshStandardMaterial({ color: 0x52b69a, roughness: 0.8
 
 function spawnLily() {
     const lilyMesh = new THREE.Mesh(lilyGeo, lilyMat);
-    
-    // Spawn at random Z depth
     const zDepth = -5 + Math.random() * 15; 
-    lilyMesh.position.set(
-        (Math.random() - 0.5) * 40,
-        15,
-        zDepth
-    );
-    
-    // Rotate slightly for organic feel
+    lilyMesh.position.set((Math.random() - 0.5) * 40, 15, zDepth);
     lilyMesh.rotation.z = Math.random() * Math.PI;
-    
     scene.add(lilyMesh);
     lilies.push({
         mesh: lilyMesh,
@@ -151,7 +147,6 @@ window.addEventListener('mousemove', (e) => {
 });
 
 function updateFishTarget(clientX, clientY) {
-    // Convert screen coords to 3D space on the Z=5 plane
     const vector = new THREE.Vector3(
         (clientX / window.innerWidth) * 2 - 1,
         -(clientY / window.innerHeight) * 2 + 1,
@@ -161,7 +156,6 @@ function updateFishTarget(clientX, clientY) {
     const dir = vector.sub(camera.position).normalize();
     const distance = -camera.position.z / dir.z;
     const pos = camera.position.clone().add(dir.multiplyScalar(distance));
-    
     fish.targetX = pos.x;
     fish.targetY = pos.y;
 }
@@ -225,16 +219,19 @@ function updateHeron(deltaTime) {
         heron.x += (fish.x - heron.x) * 0.02;
         heron.y = 15 + Math.sin(time * 0.002) * 2;
 
+        // The dive trigger remains, but the speed is slower
         if (fish.y > 0 && Math.random() < (0.008 * deltaTime) / 16) {
             heron.diving = true;
-            heron.diveSpeed = 0.2;
+            heron.diveSpeed = 0.05; // Much slower
         }
     }
 
     if (heron.diving) {
-        heron.diveSpeed += 0.005 * (deltaTime / 16);
+        heron.diveSpeed += 0.001 * (deltaTime / 16); // Slow acceleration
         const angle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-        heron.x += Math.cos(angle) * heron.diveSpeed;
+        
+        // The hunt: Track the fish's X, but keep diving in Y
+        heron.x += Math.cos(angle) * heron.diveSpeed * 0.5; 
         heron.y += Math.sin(angle) * heron.diveSpeed;
 
         const dist = Math.hypot(fish.x - heron.x, fish.y - heron.y);
@@ -255,7 +252,7 @@ function updateHeron(deltaTime) {
     // Tilt the heron to point at the fish when diving
     if (heron.diving) {
         const angle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-        heron.group.rotation.z = angle - Math.PI / 2;
+        heron.group.rotation.z = angle + Math.PI / 2;
     } else {
         heron.group.rotation.z = 0;
     }
@@ -272,11 +269,9 @@ function update(deltaTime) {
 
     fish.targetY = Math.max(-15, Math.min(5, fish.targetY));
 
-    // Smooth movement
     fish.x += (fish.targetX - fish.x) * 0.08;
     fish.y += (fish.targetY - fish.y) * 0.08;
     
-    // Angle the fish towards its target
     const dx = fish.targetX - fish.x;
     if (Math.abs(dx) > 0.1) {
         fish.group.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -317,7 +312,6 @@ function animate() {
     requestAnimationFrame(animate);
     const deltaTime = performance.now() - lastTime;
     lastTime = performance.now();
-
     update(deltaTime);
     renderer.render(scene, camera);
 }
