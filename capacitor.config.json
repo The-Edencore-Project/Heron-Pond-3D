@@ -1,0 +1,8 @@
+{
+  "appId": "com.edencore.heronpond3d",
+  "appName": "HeronPond3D",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
