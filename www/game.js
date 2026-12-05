@@ -19,10 +19,11 @@ let lastTouchTime = 0;
 
 // --- Three.js Setup ---
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x0a3d62, 0.015); // Deep water fog
+scene.fog = new THREE.FogExp2(0x0a3d62, 0.03); // Deep water fog
 
+// Side-on isometric-ish camera looking down into the pond
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 0, 30);
+camera.position.set(0, 10, 20);
 camera.lookAt(0, 0, 0);
 
 const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
@@ -36,67 +37,101 @@ const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
 dirLight.position.set(0, 20, 10);
 scene.add(dirLight);
 
-// --- Helper: Create Emoji Sprite ---
-function createEmojiSprite(emoji, size) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    ctx.font = "100px Arial";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(emoji, 64, 64);
-    
-    const texture = new THREE.CanvasTexture(canvas);
-    const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
-    const sprite = new THREE.Sprite(material);
-    sprite.scale.set(size, size, 1);
-    return sprite;
-}
-
-// --- Environment: The Pond Background ---
-// A large plane at the back to act as the water gradient
+// --- Environment: The 3D Water Volume ---
+// Large dark blue plane at the back
 const bgGeometry = new THREE.PlaneGeometry(200, 200);
-const bgMaterial = new THREE.MeshBasicMaterial({ color: 0x1a759f });
+const bgMaterial = new THREE.MeshBasicMaterial({ color: 0x073b4c });
 const bgMesh = new THREE.Mesh(bgGeometry, bgMaterial);
-bgMesh.position.z = -50;
+bgMesh.position.z = -30;
 scene.add(bgMesh);
 
-// --- The Fish ---
-const fish = {
-    sprite: createEmojiSprite('🐟', 4),
-    x: 0, y: -5, z: 0,
-    targetX: 0, targetY: -5,
-    angle: 0
-};
-scene.add(fish.sprite);
+// --- The 3D Fish (Custom Geometry) ---
+const fishGroup = new THREE.Group();
+const bodyGeo = new THREE.SphereGeometry(1, 16, 16);
+bodyGeo.scale(1, 0.6, 0.8);
+const fishMat = new THREE.MeshStandardMaterial({ color: 0xffa902, roughness: 0.4 });
+const bodyMesh = new THREE.Mesh(bodyGeo, fishMat);
+fishGroup.add(bodyMesh);
 
-// --- The Heron ---
+const tailGeo = new THREE.ConeGeometry(0.6, 1.2, 4);
+tailGeo.rotateZ(Math.PI / 2);
+const tailMat = new THREE.MeshStandardMaterial({ color: 0xf77f00 });
+const tailMesh = new THREE.Mesh(tailGeo, tailMat);
+tailMesh.position.x = -1.1;
+fishGroup.add(tailMesh);
+
+const eyeGeo = new THREE.SphereGeometry(0.15, 8, 8);
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+eyeL.position.set(0.6, 0.2, 0.5);
+fishGroup.add(eyeL);
+const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+eyeR.position.set(0.6, 0.2, -0.5);
+fishGroup.add(eyeR);
+
+fishGroup.position.set(0, -5, 5);
+scene.add(fishGroup);
+
+const fish = {
+    group: fishGroup,
+    x: 0, y: -5, z: 5,
+    targetX: 0, targetY: -5
+};
+
+// --- The 3D Heron (Custom Beak) ---
+const heronGroup = new THREE.Group();
+// The beak (a sharp cone)
+const beakGeo = new THREE.ConeGeometry(0.8, 4, 8);
+beakGeo.rotateX(Math.PI); // Point down
+const beakMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, roughness: 0.2 });
+const beakMesh = new THREE.Mesh(beakGeo, beakMat);
+beakMesh.position.y = -1;
+heronGroup.add(beakMesh);
+
+// The head (a sphere behind the beak)
+const headGeo = new THREE.SphereGeometry(1.2, 16, 16);
+const headMat = new THREE.MeshStandardMaterial({ color: 0xf8f9fa });
+const headMesh = new THREE.Mesh(headGeo, headMat);
+headMesh.position.y = 1.5;
+heronGroup.add(headMesh);
+
+heronGroup.position.set(0, 20, 0);
+scene.add(heronGroup);
+
 const heron = {
-    sprite: createEmojiSprite('🦢', 6),
+    group: heronGroup,
     x: 0, y: 20, z: 0,
     active: false,
     diving: false,
     diveSpeed: 0,
     cooldown: 2000
 };
-scene.add(heron.sprite);
 
-// --- Lilies ---
+// --- 3D Lily Pads ---
 let lilies = [];
+const lilyGeo = new THREE.CylinderGeometry(1, 1, 0.1, 8);
+const lilyMat = new THREE.MeshStandardMaterial({ color: 0x52b69a, roughness: 0.8 });
 
 function spawnLily() {
-    const lilySprite = createEmojiSprite('🪷', 3);
-    lilySprite.position.set(
-        (Math.random() - 0.5) * 40, // X
-        20, // Y (start above screen)
-        (Math.random() - 0.5) * 5 // Z (slight depth)
+    const lilyMesh = new THREE.Mesh(lilyGeo, lilyMat);
+    
+    // Spawn at random Z depth
+    const zDepth = -5 + Math.random() * 15; 
+    lilyMesh.position.set(
+        (Math.random() - 0.5) * 40,
+        15,
+        zDepth
     );
-    scene.add(lilySprite);
+    
+    // Rotate slightly for organic feel
+    lilyMesh.rotation.z = Math.random() * Math.PI;
+    
+    scene.add(lilyMesh);
     lilies.push({
-        sprite: lilySprite,
-        x: lilySprite.position.x,
-        y: lilySprite.position.y,
+        mesh: lilyMesh,
+        x: lilyMesh.position.x,
+        y: lilyMesh.position.y,
+        z: zDepth,
         speed: 0.05 + Math.random() * 0.05
     });
 }
@@ -116,7 +151,7 @@ window.addEventListener('mousemove', (e) => {
 });
 
 function updateFishTarget(clientX, clientY) {
-    // Convert screen coords to 3D space
+    // Convert screen coords to 3D space on the Z=5 plane
     const vector = new THREE.Vector3(
         (clientX / window.innerWidth) * 2 - 1,
         -(clientY / window.innerHeight) * 2 + 1,
@@ -146,13 +181,15 @@ function initGame() {
     time = 0;
     fish.x = 0; fish.y = -5;
     fish.targetX = 0; fish.targetY = -5;
+    fish.group.position.set(0, -5, 5);
+    
     heron.active = false;
     heron.diving = false;
     heron.y = 20;
     heron.cooldown = 2000;
+    heron.group.position.set(0, 20, 0);
     
-    // Clear lilies
-    lilies.forEach(l => scene.remove(l.sprite));
+    lilies.forEach(l => scene.remove(l.mesh));
     lilies = [];
     
     updateScoreUI();
@@ -178,7 +215,7 @@ function updateHeron(deltaTime) {
     heron.cooldown -= deltaTime;
 
     if (!heron.active && heron.cooldown <= 0) {
-        heron.x = (Math.random() - 0.5) * 30;
+        heron.x = (Math.random() - 0.5) * 20;
         heron.y = 20;
         heron.active = true;
         heron.diving = false;
@@ -188,7 +225,6 @@ function updateHeron(deltaTime) {
         heron.x += (fish.x - heron.x) * 0.02;
         heron.y = 15 + Math.sin(time * 0.002) * 2;
 
-        // Dive if fish is high
         if (fish.y > 0 && Math.random() < (0.008 * deltaTime) / 16) {
             heron.diving = true;
             heron.diveSpeed = 0.2;
@@ -202,7 +238,7 @@ function updateHeron(deltaTime) {
         heron.y += Math.sin(angle) * heron.diveSpeed;
 
         const dist = Math.hypot(fish.x - heron.x, fish.y - heron.y);
-        if (dist < 2) {
+        if (dist < 2.5) {
             gameOver();
             return;
         }
@@ -214,58 +250,60 @@ function updateHeron(deltaTime) {
         }
     }
 
-    heron.sprite.position.set(heron.x, heron.y, 0);
+    heron.group.position.set(heron.x, heron.y, 0);
+    
+    // Tilt the heron to point at the fish when diving
+    if (heron.diving) {
+        const angle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
+        heron.group.rotation.z = angle - Math.PI / 2;
+    } else {
+        heron.group.rotation.z = 0;
+    }
 }
 
 function update(deltaTime) {
     if (!gameRunning) return;
     time += deltaTime;
 
-    // Tilt logic
     if (tiltX !== 0 || tiltY !== 0) {
         fish.targetX = tiltX * 15;
         fish.targetY = -5 + tiltY * 10;
     }
 
-    // Constrain fish Y (stay in water, above sand)
-    fish.targetY = Math.max(-15, Math.min(10, fish.targetY));
+    fish.targetY = Math.max(-15, Math.min(5, fish.targetY));
 
-    // Move fish
+    // Smooth movement
     fish.x += (fish.targetX - fish.x) * 0.08;
     fish.y += (fish.targetY - fish.y) * 0.08;
     
-    // Calculate angle for facing direction
+    // Angle the fish towards its target
     const dx = fish.targetX - fish.x;
-    const dy = fish.targetY - fish.y;
     if (Math.abs(dx) > 0.1) {
-        // Flip sprite based on direction
-        fish.sprite.scale.x = dx > 0 ? 4 : -4;
+        fish.group.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        fish.group.scale.x = dx > 0 ? 1 : -1;
     }
-    fish.sprite.position.set(fish.x, fish.y, 0);
+    fish.group.position.set(fish.x, fish.y, fish.z);
 
-    // Spawn Lilies
     if (Math.random() < 0.02) spawnLily();
 
-    // Update Lilies
     for (let i = lilies.length - 1; i >= 0; i--) {
         const l = lilies[i];
         l.y -= l.speed;
-        l.sprite.position.y = l.y;
-        l.sprite.position.x += Math.sin(time * 0.002 + i) * 0.01; // Sway
+        l.mesh.position.y = l.y;
+        l.mesh.position.x += Math.sin(time * 0.002 + i) * 0.01;
+        l.mesh.rotation.y += 0.01;
 
-        // Collision
         const dist = Math.hypot(fish.x - l.x, fish.y - l.y);
         if (dist < 2.5) {
             score++;
             updateScoreUI();
-            scene.remove(l.sprite);
+            scene.remove(l.mesh);
             lilies.splice(i, 1);
             continue;
         }
 
-        // Remove if off bottom
         if (l.y < -20) {
-            scene.remove(l.sprite);
+            scene.remove(l.mesh);
             lilies.splice(i, 1);
         }
     }
@@ -281,17 +319,6 @@ function animate() {
     lastTime = performance.now();
 
     update(deltaTime);
-
-    // Make the fish bob slightly
-    if (gameRunning) {
-        fish.sprite.position.y += Math.sin(time * 0.005) * 0.02;
-    }
-
-    // Heron bobbing
-    if (heron.active && !heron.diving) {
-        heron.sprite.position.y = heron.y + Math.sin(time * 0.003) * 0.5;
-    }
-
     renderer.render(scene, camera);
 }
 
